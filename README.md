@@ -219,7 +219,7 @@ python3 -m pip install requests
 
 Paste **one of the two** following sections into the `script.sh`:
 ```
-# master branch
+# stable branch
 
 #———————————————————— per-site logging
 
@@ -227,7 +227,7 @@ cd /opt && mkdir logs
 
 #———————————————————— clone repo
 
-git clone git@github.com:/pwikasvg/server.git
+git clone https://github.com/acswift/pwika-server.git server
 cd server
 
 #———————————————————— automatically remove www from URLs
@@ -261,7 +261,7 @@ cd /opt && mkdir logs
 
 #———————————————————— clone repo
 
-git clone -b beta git@github.com:/pwikasvg/server.git
+git clone -b beta https://github.com/acswift/pwika-server.git server
 cd server
 
 #———————————————————— automatically remove www from URLs
@@ -295,20 +295,22 @@ Paste **one of the three** following sections into the `script.sh`:
 ```
 #———————————————————— install Pwika Cloud (NOT maintaining)
 
-pip install git+https://github.com/pwikasvg/cloud.git@master#egg=django-pwika
+pip install "django-svija @ git+https://github.com/acswift/pwika-cloud.git@stable"
 
 ```
 ```
 #———————————————————— install Pwika Cloud Beta (NOT maintaining)
 
-pip install git+https://github.com/pwikasvg/cloud.git@beta#egg=django-pwika
+pip install "django-svija @ git+https://github.com/acswift/pwika-cloud.git@beta"
 
 ```
 ```
 #———————————————————— install Pwika Cloud Beta (maintaining)
+#                     ssh, so changes can be pushed from the server:
+#                     needs the server's key in GitHub (Initial Build)
 
 cd /opt
-git clone -b beta git@github.com:/pwikasvg/cloud.git
+git clone -b beta git@github.com:acswift/pwika-cloud.git cloud
 cd cloud
 pip install -e /opt/cloud
 
