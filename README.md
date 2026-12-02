@@ -1,13 +1,9 @@
 
 <!-- vim: set foldmethod=marker fmr=###,--- :-->
 
-*Updated 14 January, 2026
+[banner]: https://raw.githubusercontent.com/acswift/pwika/refs/heads/master/images/github_banner.png "Pwika: SVG-based websites built in Adobe Illustrator"
 
-[aw]: https://github.com/pwikasvg/server/tree/master/documentation/Apache%20%26%20Wordpress
-
-![Pwika: SVG-based websites built in Adobe Illustrator][logo]
-
-[logo]: http://files.pwika.com/github/github_banner.png "Pwika: SVG-based websites built in Adobe Illustrator"
+![Pwika: SVG-based websites built in Adobe Illustrator][banner]
 
 ### Pwika Server Setup
 
