@@ -176,7 +176,18 @@ Match Group restricted
     ForceCommand internal-sftp
     AllowTcpForwarding no
     X11Forwarding no
+    PasswordAuthentication yes
 EOF
+
+#———————————————————— ssh: keys only, except sftp accounts (above)
+#                     sshd_config.d is read before sshd_config, first value wins
+
+tee /etc/ssh/sshd_config.d/10-keys-only.conf > /dev/null <<'EOF'
+PasswordAuthentication no
+PermitRootLogin prohibit-password
+EOF
+
+sshd -t && echo "sshd config OK"   # takes effect at the reboot
 
 #———————————————————— enable virtualenv
 
