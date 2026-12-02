@@ -11,7 +11,7 @@
 #     EMAIL=name@example.com DOMAIN=example.com CLOUD=stable ./install.sh
 #
 #   EMAIL   used only by certbot: the contact address of the Let's Encrypt account
-#   DOMAIN  domain Postfix sends mail as (see mail.md)
+#   DOMAIN  the server's name, which it sends mail as: noreply@DOMAIN (see mail.md)
 #   CLOUD   which Pwika Cloud to install:
 #             stable    the stable branch, installed with pip
 #             beta      the beta branch, installed with pip
@@ -50,10 +50,16 @@ main(){
   step "rsync daemon";      set_up_rsync
   step "nginx";             set_up_nginx
   step "uwsgi";             set_up_uwsgi
+  step "mail";              set_up_mail
   step "python venv";       make_venv
   step "pwika cloud";       install_cloud
 
   step "done"
+  echo "DKIM record to add to DNS (see mail.md):"
+  echo
+  echo "  TXT  $(selector)._domainkey.$DOMAIN"
+  echo "  $(dkim_record)"
+  echo
   echo "log: $LOG"
   echo "reboot now: ssh, locale and uwsgi changes take effect at the reboot"
 }
@@ -248,6 +254,57 @@ set_up_uwsgi(){
   systemctl enable uwsgi
 }
 ##
+#———————————————————————————————————————— set_up_mail
+#
+#   the server sends as DOMAIN and signs with DKIM; it takes no mail from outside
+#   ipv4 only: the IPv6 address doesn't move in a Linode IP swap, so it would
+#   need its own SPF and reverse DNS
+#   mydestination keeps Debian's default, so mail to root stays on the server
+
+set_up_mail(){
+  hostnamectl set-hostname "$DOMAIN"
+  echo "$DOMAIN" > /etc/mailname
+
+  postconf -e \
+    "myhostname = $DOMAIN" \
+    "mydestination = \$myhostname, localhost.localdomain, localhost" \
+    "inet_interfaces = loopback-only" \
+    "inet_protocols = ipv4" \
+    "milter_protocol = 6" \
+    "milter_default_action = accept" \
+    "smtpd_milters = inet:localhost:8891" \
+    "non_smtpd_milters = inet:localhost:8891"
+
+  cat > /etc/opendkim.conf <<EOF
+Syslog            yes
+SyslogSuccess     yes
+Mode              sv
+SubDomains        no
+Canonicalization  relaxed/simple
+OversignHeaders   From
+Domain            $DOMAIN
+Selector          $(selector)
+KeyFile           /etc/dkimkeys/$(selector).private
+InternalHosts     127.0.0.1, ::1, localhost
+Socket            inet:8891@localhost
+UserID            opendkim
+UMask             007
+PidFile           /run/opendkim/opendkim.pid
+TrustAnchorFile   /usr/share/dns/root.key
+AutoRestart       yes
+AutoRestartRate   10/1h
+EOF
+
+  if [[ ! -f /etc/dkimkeys/$(selector).private ]]; then
+    opendkim-genkey -b 2048 -D /etc/dkimkeys -s "$(selector)" -d "$DOMAIN"
+    chown -R opendkim:opendkim /etc/dkimkeys
+    chmod 700 /etc/dkimkeys
+    chmod 600 /etc/dkimkeys/*.private
+  fi
+
+  systemctl restart opendkim postfix
+}
+##
 #———————————————————————————————————————— make_venv
 #
 #   the .profile lines give root's shells the workon command;
@@ -286,6 +343,23 @@ install_cloud(){
 ##
 
 #:::::::::::::::::::::::::::::::::::::::: helpers
+
+#———————————————————————————————————————— selector
+#
+#   names the DKIM key: the first part of DOMAIN, dns02 for dns02.pwika.com
+
+selector(){
+  echo "${DOMAIN%%.*}"
+}
+##
+#———————————————————————————————————————— dkim_record
+#
+#   the public key as one line, from opendkim-genkey's quoted pieces
+
+dkim_record(){
+  grep -o '"[^"]*"' "/etc/dkimkeys/$(selector).txt" | tr -d '"\n'
+}
+##
 
 #———————————————————————————————————————— step(name)
 
