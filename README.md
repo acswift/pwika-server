@@ -70,6 +70,42 @@ The script stops at the first error and can be run again once it's fixed. Its ou
 
 ----------
 
+</details><details><summary>DNS</summary>
+
+### DNS
+
+The server's own records go in the DNS zone of the main domain: for `dns02.pwika.com`, in **Domains › pwika.com** at [Linode](https://cloud.linode.com/domains). Names there are relative to the zone, and values go in without quotes.
+
+In the table, `dns02` stands for the first part of `DOMAIN` and `000.000.000.000` for the server's IPv4 address:
+
+| type | name | value |
+|---|---|---|
+| A | `dns02` | `000.000.000.000` |
+| TXT | `dns02` | `v=spf1 ip4:000.000.000.000 -all` |
+| TXT | `dns02._domainkey.dns02` | printed at the end of install.sh, or see below |
+| TXT | `_dmarc.dns02` | `v=DMARC1; p=quarantine; rua=mailto:name+server+dmarc@example.com; adkim=r; aspf=r` |
+
+The DKIM value as one line, ready to paste:
+```
+# on server
+grep -o '"[^"]*"' /etc/dkimkeys/*.txt | tr -d '"\n'; echo
+```
+Once the A record resolves, set the **reverse DNS** of the address to the server's name: `Linodes` › the server › `Network` › the IPv4 address's `•••` › `Edit RDNS`. Receiving mail servers check that the address's name matches the name the server greets them with.
+
+To check (from any computer; changes can take a while to show up):
+```
+dig +short A dns02.pwika.com
+dig +short TXT dns02.pwika.com
+dig +short TXT dns02._domainkey.dns02.pwika.com
+dig +short TXT _dmarc.dns02.pwika.com
+dig +short -x 000.000.000.000
+```
+The A record also stops sudo's `unable to resolve host` warning.
+
+What each record is for, and how to test the mail: [mail.md](mail.md).
+
+----------
+
 </details>
 
 Continue to [email setup](mail.md).

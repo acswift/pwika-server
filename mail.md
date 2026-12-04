@@ -20,16 +20,7 @@ The DKIM **selector** is just a word naming the key: install.sh uses the first p
 
 ### DNS Records
 
-In the DNS zone of the main domain (at Linode, names are relative to it, and values go in without quotes):
-
-| type | name | value |
-|---|---|---|
-| A | `dns02` | the server's IPv4 address |
-| TXT | `dns02` | `v=spf1 ip4:000.000.000.000 -all` |
-| TXT | `dns02._domainkey.dns02` | printed at the end of install.sh, or `cat /etc/dkimkeys/*.txt` |
-| TXT | `_dmarc.dns02` | `v=DMARC1; p=quarantine; rua=mailto:name+server+dmarc@example.com; adkim=r; aspf=r` |
-
-Then set the **reverse DNS** of the IPv4 address to the server's name: at Linode, `Network` › the address's `•••` › `Edit RDNS`. Linode only accepts it once the A record resolves.
+The four records and the reverse DNS are listed in the [README](README.md), under **DNS**. Linode only accepts the reverse DNS once the A record resolves.
 
 Notes:
 - the server only sends over IPv4, so no AAAA or `ip6:` is needed
