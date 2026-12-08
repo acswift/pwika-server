@@ -1,218 +1,91 @@
 
 <!-- vim: set foldmethod=marker fmr=###,--- :-->
 
-*Throughout this page, replace ALL CAPS with correct values*
+### Mail
 
-#### General Notes
+Each server sends mail — contact forms, notifications — as `noreply@` its own name, for example `noreply@dns02.pwika.com`. It takes no mail from outside.
 
-For sending mail, the DOMAIN is the main domain — we don't use subdomains.
+[install.sh](install.sh) sets up Postfix and OpenDKIM and makes the DKIM key, using `DOMAIN` as the server's name. What's left is DNS, and telling the sites to send.
 
-This can be confusing, because for DKIM we use **selectors** — a selector is just any word that shows which DKIM record is being referenced.
+#### Why each server has its own name
 
-#### ★ start FTP-ing SYNC folders now
+The server's name, its reverse DNS, the name Postfix greets other servers with, the DKIM domain and the From address are all the same, which is what receiving servers check.
+
+The main domain's own records (pwika.com's mail goes through Google) stay untouched, and a server that gets marked as a spammer only affects its own name.
+
+The DKIM **selector** is just a word naming the key: install.sh uses the first part of `DOMAIN`, so `dns02` for `dns02.pwika.com`.
+
 ---
-</details><details><summary>Postfix Configuration</summary>
-
-### Postfix Configuration
-
-Edit the Postfix configuration file:
-```
-vi /etc/postfix/main.cf
-```
-Update these lines (replace DOMAIN with domain.tld):
-```
-mydestination =                   # line 35
-myhostname = DOMAIN               # line 87
-inet_interfaces = loopback-only   # line 88
-```
-Paste at the end:
-```
-milter_protocol = 6
-milter_default_action = accept
-smtpd_milters = inet:localhost:8891
-non_smtpd_milters = inet:localhost:8891
-```
-----------
-
-</details><details><summary>OpenDKIM Configuration</summary>
-
-### OpenDKIM Configuration
-
-The `SELECTOR` can be any string; it is used to create a corresponding `DKIM` DNS record.
-
-We use the name of the server.
-```
-vi /etc/opendkim.conf
-```
-```
-14 Mode             sv                                 # uncomment
-15 SubDomains       no                                 # uncomment
-
-22 Domain           DOMAIN                             # uncomment & update
-23 Selector         SELECTOR                           # uncomment & update
-23 KeyFile          /etc/dkimkeys/SELECTOR.private     # uncomment & update
-
-31 UMask            002                                # update
-
-37 #Socket          local:/run/dkimkeys/dkimkeys.sock  # comment
-38 Socket           inet:8891@localhost                # uncomment
-
-46 InternalHosts    127.0.0.1, ::1, localhost          # uncomment & update
-```
-Add the following lines at the end:
-```
-AutoRestart      yes
-AutoRestartRate  10/1h
-Background       yes
-RequireSafeKeys  False
-```
-Copy the following into a text editor and update ALLCAPS text before running:
-```
-opendkim-genkey -b 1024 -D /etc/dkimkeys -s SELECTOR -d DOMAIN -v
-chown opendkim:opendkim /etc/dkimkeys -R
-chmod 700 /etc/dkimkeys
-chmod 600 /etc/dkimkeys/*.private
-```
-----
-
-</details><details><summary>DNS Records</summary>
+<details><summary>DNS Records</summary>
 
 ### DNS Records
 
-**THREE DNS Records**
+The four records and the reverse DNS are listed in the [README](README.md), under **DNS**. Linode only accepts the reverse DNS once the A record resolves.
 
-```
-cat /etc/dkimkeys/*.txt
-```
-1. **DKIM**: with the the output, create a `TXT` record with hostname `SELECTOR._domainkey`
-```
-v=DKIM1; h=sha256; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQD05TN1MPYCoMecpK...
-```
-2. **SPF**: create a `TXT` record with an empty hostname  
-   — to include many IP addresses, just separate them with returns  
-   — do not use quotes (at Linode — other DNS services may vary)
-```
-v=spf1
-mx include:_spf.google.com                            # if necessary
-ip4:000.000.000.000 ip6:0000:0000:0000:0000:0000:0000
-ip4:000.000.000.000 ip6:0000:0000:0000:0000:0000:0000 # if more than one
--all
-```
-[Google MX Toolbox](https://toolbox.googleapps.com/apps/checkmx/)
-
-3. **DMARC**: create a `TXT` record with hostname `_dmarc`:
-```
-v=DMARC1; p=quarantine; rua=mailto:EMAIL; ruf=mailto:EMAIL; sp=none; aspf=r; adkim=r
-```
 Notes:
-- there can only be one `v=spf1` record, so merge all domains/ip addresses
-- `p=quarantine` → suspicious mail goes to spam   
-  switch later to `p=reject` after confirmation that everything works
-- `rua/ruf` = addresses where you’ll get DMARC reports  
-  name+domain+dmarc@example.com works well
-```
-systemctl restart opendkim
-systemctl restart postfix
-```
-A new site can now be created: [github.com/svijasvg/site-mgmt](https://github.com/svijasvg/site-mgmt)
+- the server only sends over IPv4, so no AAAA or `ip6:` is needed
+- SPF: list both addresses during a Linode IP swap, and remove the old one afterwards
+- `-all` → mail from any other address fails SPF
+- `p=quarantine` → mail failing DKIM and SPF goes to spam; switch to `p=reject` once everything works
+- `rua` is where daily DMARC reports are sent
 
----
+----------
+
+</details><details><summary>Sites</summary>
+
+### Sites
+
+A site sends from `noreply@` its **mail server** setting (`mail_srv`, in the site's Control settings). Set it to the server's name, `dns02.pwika.com`. When it's empty the site sends nothing.
+
+----------
 
 </details><details><summary>Testing</summary>
 
 ### Testing
 
-Send test messages:
+Send a test message through Postfix:
 ```
-echo "Test mail from $(hostname)" | mail -s "Test" EMAIL # or
-swaks --to EMAIL --from noreply@DOMAIN --server localhost
+swaks --server localhost --to EMAIL --from noreply@$(hostname)
 ```
-Check if the mail queue has been emptied:
+Without `--server localhost`, swaks skips Postfix and delivers the message itself: no DKIM signature, and it may go out over IPv6, which Gmail refuses (`550-5.7.1 … IPv6 sending guidelines`).
+
+Check that the queue has emptied:
 ```
 mailq
 ```
-To see if the email has been correctly configured:
-1. open the message in Gmail
-2. click on the ⋮ next to the reply arrow and select "< > Show original"
-3. look at the section called `ARC-Authentication-Results:`  
-   you should see:
+In Gmail, open the message, then `⋮` › `Show original`. The summary at the top should show:
 ```
-       dkim=pass ...
-       spf=pass ...
+SPF:   PASS
+DKIM:  PASS
+DMARC: PASS
 ```
-In general, DKIM signing will work immediately but that the SPF records need several hours to take effect.
+DNS changes can take a few hours to be seen everywhere.
 
----
+----------
 
 </details><details><summary>Debugging</summary>
 
 ### Debugging
 
-To reconfigure postfix if it was wrongly configured:
+Follow the logs live (send with `swaks` in another window):
 ```
-# must use sudo
-sudo dpkg-reconfigure postfix
+journalctl -f -t postfix/smtp -t postfix/qmgr -t postfix/pickup -t postfix/cleanup -t opendkim
 ```
-- port `25` needs to be open on the server (it may be blocked by default on linodes)
+Every message should get a line `DKIM-Signature field added (s=dns02, d=dns02.pwika.com)`.
 
-To check:
+Outgoing port 25 is blocked on new Linode accounts until support opens it. To check:
 ```
-telnet smtp.gmail.com 25
+timeout 5 bash -c '</dev/tcp/gmail-smtp-in.l.google.com/25' && echo open || echo blocked
 ```
-```
-# type "quit" to exit
-Trying 2a00:1450:400c:c0d::6c...
-Connected to smtp.gmail.com.
-Escape character is '^]'.
-220 smtp.gmail.com ESMTP ffacd0b85a97d-3df4fd372ccsm8640932f8f.32 - gsmtp
-```
-Follow logs live with:
-```
-journalctl -f -t postfix/smtpd -t postfix/smtp -t postfix/qmgr -t postfix/pickup -t postfix/cleanup
-```
-(send with `swaks` in a different window)
+----------
 
-----
+</details><details><summary>Changing the Server's Name</summary>
 
-</details><details><summary>Changing Server Email Address</summary>
+### Changing the Server's Name
 
-### Changing Server Email Address
+Run install.sh again with the new `DOMAIN`. It renames the server, updates Postfix and OpenDKIM, and makes a key for the new selector. Then add the new DNS records and update the sites' mail server setting.
 
-```
-# change server name
-vi /etc/mailname
-```
-```
-# update 37 myhostname = svija.dev
-vi /etc/postfix/main.cf
-```
-```
-# update 22 Domain   pwika.com
-#        23 Selector dev        
-#        24 KeyFile  /etc/dkimkeys/dev.private
-vi /etc/opendkim.conf
-```
-Copy the following into a text editor and update ALLCAPS text before running.
-
-Our convention is that `SELECTOR` is the name of the server:
-```
-opendkim-genkey -b 1024 -D /etc/dkimkeys -s SELECTOR -d DOMAIN -v
-chown opendkim:opendkim /etc/dkimkeys -R
-chmod 700 /etc/dkimkeys
-chmod 600 /etc/dkimkeys/*.private
-```
------
-##### DNS Records
-```
-cat /etc/dkimkeys/*.txt
-```
-1. **DKIM**: with the the output, create a TXT record with hostname `SELECTOR._domainkey`
-2. **SPF**: add the `IPv4` and `IPv6` addresses or see above for how to create the record
-3. restart postfix and opendkim:
-```
-systemctl restart opendkim
-systemctl restart postfix
-```
 ---
 
 </details>
+

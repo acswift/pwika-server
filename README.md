@@ -1,13 +1,9 @@
 
 <!-- vim: set foldmethod=marker fmr=###,--- :-->
 
-*Updated 14 January, 2026
+[banner]: https://raw.githubusercontent.com/acswift/pwika/refs/heads/master/images/github_banner.png "Pwika: SVG-based websites built in Adobe Illustrator"
 
-[aw]: https://github.com/pwikasvg/server/tree/master/documentation/Apache%20%26%20Wordpress
-
-![Pwika: SVG-based websites built in Adobe Illustrator][logo]
-
-[logo]: http://files.pwika.com/github/github_banner.png "Pwika: SVG-based websites built in Adobe Illustrator"
+![Pwika: SVG-based websites built in Adobe Illustrator][banner]
 
 ### Pwika Server Setup
 
@@ -25,17 +21,20 @@
 - uncheck "Disk Encryption"
 - requires 1 minute to start up
 
-The following two steps are necessary even when rebuilding an existing server:
+This step is necessary even when rebuilding an existing server:
 ```
 # on local computer
-ssh-copy-id root@000.000.000.000          # local: SSH key
+ssh-copy-id root@000.000.000.000
 ```
+A **dev server** (`CLOUD=maintain`, below) pushes to Pwika Cloud, so it needs a deploy key:
 ```
-# correct email address then run on server
-ssh-keygen -t rsa -C "EMAIL" -N "" -f ~/.ssh/id_rsa
-cat ~/.ssh/id_rsa.pub
+# on server
+ssh-keygen -t ed25519 -C "pwika-cloud deploy key, SERVERNAME" -N "" -f ~/.ssh/id_ed25519
+cat ~/.ssh/id_ed25519.pub
 ```
-Paste the key into [Github Settings](https://github.com/settings/keys)
+Paste the key into [pwika-cloud › Settings › Deploy keys](https://github.com/acswift/pwika-cloud/settings/keys) and check **Allow write access**. A deploy key works for that one repo only. After a rebuild, delete the old one there first.
+
+A production server needs no GitHub key: it only reads public repos over https.
 ```
 # on server
 apt update -y
@@ -45,280 +44,69 @@ apt-get install -y git
 
 ----------
 
-</details><details><summary>Installation Script</summary>
+</details><details><summary>Installation</summary>
 
-### Installation Script
+### Installation
 
+Clone this repo on the server, `stable` or `beta`:
 ```
-cd /opt
-touch script.sh
-chmod 777 script.sh
-vi script.sh
+git clone -b stable https://github.com/acswift/pwika-server.git /opt/server
 ```
-Paste the following into script.sh:
+Run [install.sh](install.sh) with three settings (takes about 4 minutes):
 ```
-#———————————————————— avoid needing to interact
-
-export DEBIAN_FRONTEND=noninteractive
-# export DEBIAN_FRONTEND=dialog # to reset
-
-#———————————————————— fix locale issue at login
-
-# generate the en_US.UTF-8 locale
-sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
-locale-gen
-
-unset LC_CTYPE
-unset LC_ALL
-update-locale LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
-
-#———————————————————— set the time zone
-
-ln -sf /usr/share/zoneinfo/Europe/Paris /etc/localtime
-echo "Europe/Paris" > /etc/timezone
-dpkg-reconfigure -f noninteractive tzdata
-
-#———————————————————— update the server
-
-apt dist-upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confnew"
-# --force-confdef = automatically use the default answer for prompts
-# --force-confnew = new will accept the new maintainer version of the config file
-
-#———————————————————— packages
-
-apt-get install -y ufw
-apt-get install -y nginx
-apt-get install -y gettext
-apt-get install -y uwsgi uwsgi-plugin-python3
-apt-get install -y libpq-dev postgresql postgresql-contrib
-apt-get install -y virtualenvwrapper
-apt-get install -y python3-venv
-apt-get install -y rsync
-apt-get install -y certbot python3-certbot-nginx
-
-echo "postfix postfix/main_mailer_type string 'Internet Site'" | sudo debconf-set-selections
-echo "postfix postfix/mailname string DOMAIN" | sudo debconf-set-selections
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postfix
-
-apt-get install -y mailutils
-apt-get install -y opendkim opendkim-tools
-apt-get install -y swaks
-
-#———————————————————— limited user is used by uwsgi
-
-# -d specify directory -m make dir if doesn't exist
-useradd -m -d /home_hidden/limited limited
-
-adduser limited sudo
-chown -R limited:limited /home
-
-#———————————————————— set up firewall
-
-ufw allow 22/tcp            # ssh
-ufw allow 80/tcp            # http
-ufw allow 443               # https
-ufw allow 873/tcp           # rsync daemon
-ufw allow out 25/tcp        # dkim email signing
-
-ufw default deny incoming
-ufw default allow outgoing
-ufw --force enable
-
-#———————————————————— rsyncd passwords file
-
-touch /etc/rsyncd.scrt
-
-#———————————————————— certbot
-
-certbot register \
-  -n \
-  --agree-tos \
-  --email EMAIL \
-  --no-eff-email
-
-# registers account with Certbot/Let’s Encrypt
-# --no-eff-email prevents promotional emails
-#             -n avoids prompts
-# -d is not needed since we’re not yet requesting a certificate
-
-#———————————————————— ftp access
-#                     https://linux.die.net/man/5/sshd_config
-
-chown root /home      # make `root` the owner of the home directory
-groupadd restricted   # add the new group
-
-#———————————————————— change sendifle to off — we use Django's caching
-
-sudo sed -i 's/sendfile on;/sendfile off;/g' /etc/nginx/nginx.conf
-
-#———————————————————— add defaults to /etc/rsyncd.conf
-
-tee /etc/rsyncd.conf > /dev/null <<'EOF'
-log file = /opt/logs/rsyncd.log
-pid file = /var/run/rsyncd.pid
-lock file = /var/run/rsync.lock
-EOF
-
-#———————————————————— enable Rsync Daemon on Startup
-
-sed -i 's/RSYNC_ENABLE=false/RSYNC_ENABLE=true/g' /etc/default/rsync
-
-#———————————————————— replace line 115 of /etc/ssh/sshd_config
-
-sudo sed -i 's|^Subsystem sftp[[:space:]]\+/usr/lib/openssh/sftp-server|Subsystem sftp internal-sftp|' /etc/ssh/sshd_config
-
-#———————————————————— add at end of file
-
-sudo tee -a /etc/ssh/sshd_config > /dev/null <<'EOF'
-
-Match Group restricted
-    ChrootDirectory %h
-    ForceCommand internal-sftp
-    AllowTcpForwarding no
-    X11Forwarding no
-EOF
-
-#———————————————————— enable virtualenv
-
-cat << 'EOF' >> ~/.profile
-export WORKON_HOME=/opt/venv
-export VIRTUALENVWRAPPER_PYTHON=/usr/bin/python3
-source /usr/share/virtualenvwrapper/virtualenvwrapper.sh
-EOF
-
-source ~/.profile
-
-#———————————————————— new venv
-
-cd /opt/venv
-python3 -m venv djangoEnv
-workon djangoEnv
-
-#———————————————————— packages
-
-pip install psycopg2-binary
-pip install django
-pip install django-ckeditor
-pip install wheel
-pip install django-model-utils
-python3 -m pip install requests
-
+cd /opt/server
+EMAIL=name+server+certbot@example.com DOMAIN=example.com CLOUD=stable ./install.sh
+reboot
 ```
+| setting | meaning |
+|---|---|
+| `EMAIL` | used only by certbot: the contact address of the server's Let's Encrypt account |
+| `DOMAIN` | the domain Postfix sends mail as |
+| `CLOUD` | `stable` or `beta`: installs that branch of [Pwika Cloud](https://github.com/acswift/pwika-cloud) with pip<br>`maintain`: clones `beta` to `/opt/cloud` so changes can be pushed from the server (needs a deploy key, see Initial Build) |
+
+Everything here runs as root: logins are SSH-key only (password login stays on for the chrooted SFTP accounts).
+
+The script stops at the first error and can be run again once it's fixed. Its output is also saved in `/var/log/pwika-install.log`.
+
 ----------
 
-</details><details><summary>This Repository</summary>
+</details><details><summary>DNS</summary>
 
-### This Repository (Pick One)
+### DNS
 
-Paste **one of the two** following sections into the `script.sh`:
+The server's own records go in the DNS zone of the main domain: for `dns02.pwika.com`, in **Domains › pwika.com** at [Linode](https://cloud.linode.com/domains). Names there are relative to the zone, and values go in without quotes.
+
+In the table, `dns02` stands for the first part of `DOMAIN` and `000.000.000.000` for the server's IPv4 address:
+
+| type | name | value |
+|---|---|---|
+| A | `dns02` | `000.000.000.000` |
+| TXT | `dns02` | `v=spf1 ip4:000.000.000.000 -all` |
+| TXT | `dns02._domainkey.dns02` | printed at the end of install.sh, or see below |
+| TXT | `_dmarc.dns02` | `v=DMARC1; p=quarantine; rua=mailto:name+server+dmarc@example.com; adkim=r; aspf=r` |
+
+The DKIM value as one line, ready to paste:
 ```
-# master branch
-
-#———————————————————— per-site logging
-
-cd /opt && mkdir logs
-
-#———————————————————— clone repo
-
-git clone git@github.com:/pwikasvg/server.git
-cd server
-
-#———————————————————— automatically remove www from URLs
-
-mv remove-www /etc/nginx/sites-available/
-ln -s /etc/nginx/sites-available/remove-www /etc/nginx/sites-enabled
-
-#———————————————————— install uwsgi service
-
-mkdir -p /etc/uwsgi/sites
-mv uwsgi.service /etc/systemd/system/
-
-#———————————————————— enable Nginx & uWSGI to start at boot
-
-systemctl enable nginx
-systemctl enable uwsgi
-
-#———————————————————— clean up
-
-cd /opt && rm -rf server
-rm /etc/nginx/sites-enabled/default
-
+# on server
+grep -o '"[^"]*"' /etc/dkimkeys/*.txt | tr -d '"\n'; echo
 ```
+Once the A record resolves, set the **reverse DNS** of the address to the server's name: `Linodes` › the server › `Network` › the IPv4 address's `•••` › `Edit RDNS`. Receiving mail servers check that the address's name matches the name the server greets them with.
+
+To check (from any computer; changes can take a while to show up):
 ```
-
-# beta branch
-
-#———————————————————— per-site logging
-
-cd /opt && mkdir logs
-
-#———————————————————— clone repo
-
-git clone -b beta git@github.com:/pwikasvg/server.git
-cd server
-
-#———————————————————— automatically remove www from URLs
-
-mv remove-www /etc/nginx/sites-available/
-ln -s /etc/nginx/sites-available/remove-www /etc/nginx/sites-enabled
-
-#———————————————————— install uwsgi service
-
-mkdir -p /etc/uwsgi/sites
-mv uwsgi.service /etc/systemd/system/
-
-#———————————————————— enable Nginx & uWSGI to start at boot
-
-systemctl enable nginx
-systemctl enable uwsgi
-
-#———————————————————— clean up
-
-cd /opt && rm -rf server
-rm /etc/nginx/sites-enabled/default
-
+dig +short A dns02.pwika.com
+dig +short TXT dns02.pwika.com
+dig +short TXT dns02._domainkey.dns02.pwika.com
+dig +short TXT _dmarc.dns02.pwika.com
+dig +short -x 000.000.000.000
 ```
-----------
+The A record also stops sudo's `unable to resolve host` warning.
 
-</details><details><summary>Install Pwika</summary>
+What each record is for, and how to test the mail: [mail.md](mail.md).
 
-### Install Pwika (Pick One)
-
-Paste **one of the three** following sections into the `script.sh`:
-```
-#———————————————————— install Pwika Cloud (NOT maintaining)
-
-pip install git+https://github.com/pwikasvg/cloud.git@master#egg=django-pwika
-
-```
-```
-#———————————————————— install Pwika Cloud Beta (NOT maintaining)
-
-pip install git+https://github.com/pwikasvg/cloud.git@beta#egg=django-pwika
-
-```
-```
-#———————————————————— install Pwika Cloud Beta (maintaining)
-
-cd /opt
-git clone -b beta git@github.com:/pwikasvg/cloud.git
-cd cloud
-pip install -e /opt/cloud
-
-```
 ----------
 
 </details>
 
-Search/replace the following in `script.sh`:
-- 1x EMAIL —› certbot email address (name+servername+certbot@example.com)
-- 1x DOMAIN —› domain.tld that will be used by postfix
-```
-# takes about 4 minutes
-source script.sh
-```
-```
-reboot
-```
 Continue to [email setup](mail.md).
 
