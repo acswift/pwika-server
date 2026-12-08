@@ -43,10 +43,12 @@ A site sends from `noreply@` its **mail server** setting (`mail_srv`, in the sit
 
 ### Testing
 
-Send a test message:
+Send a test message through Postfix:
 ```
-swaks --to EMAIL --from noreply@$(hostname)
+swaks --server localhost --to EMAIL --from noreply@$(hostname)
 ```
+Without `--server localhost`, swaks skips Postfix and delivers the message itself: no DKIM signature, and it may go out over IPv6, which Gmail refuses (`550-5.7.1 … IPv6 sending guidelines`).
+
 Check that the queue has emptied:
 ```
 mailq
