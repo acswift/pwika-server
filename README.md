@@ -1,7 +1,7 @@
 
 <!-- vim: set foldmethod=marker fmr=###,--- :-->
 
-[banner]: https://raw.githubusercontent.com/acswift/pwika/refs/heads/master/images/github_banner.png "Pwika: SVG-based websites built in Adobe Illustrator"
+[banner]: images/github_banner.png "Pwika: SVG-based websites built in Adobe Illustrator"
 
 ![Pwika: SVG-based websites built in Adobe Illustrator][banner]
 
