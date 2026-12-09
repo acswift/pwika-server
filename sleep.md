@@ -1,11 +1,9 @@
 
-*Updated 22 March 2024 · Toulouse*
-
 [aw]: https://github.com/svijalove/server/tree/master/documentation/Apache%20%26%20Wordpress
 
-![Svija: SVG-based websites built in Adobe Illustrator][logo]
+![Pwika: SVG-based websites built in Adobe Illustrator][logo]
 
-[logo]: http://files.svija.love/github/readme-logo.png "Svija: SVG-based websites built in Adobe Illustrator"
+[logo]: images/github_banner.png "Pwika: SVG-based websites built in Adobe Illustrator"
 
 # Setting up a Server for Sleeping Sites
 
