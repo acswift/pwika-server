@@ -45,6 +45,7 @@ main(){
   step "limited user";      add_limited_user
   step "firewall";          set_up_firewall
   step "certbot";           register_certbot
+  step "certificate keys";  set_key_type
   step "sftp";              set_up_sftp
   step "ssh keys only";     require_ssh_keys
   step "rsync daemon";      set_up_rsync
@@ -162,6 +163,18 @@ register_certbot(){
   if [[ ! -d /etc/letsencrypt/accounts ]]; then
     certbot register -n --agree-tos --email "$EMAIL" --no-eff-email
   fi
+}
+##
+#———————————————————————————————————————— set_key_type
+#
+#   certificates get P-384 keys instead of certbot's default, P-256, which
+#   Google recommends leaving; certbot reads cli.ini every time it runs
+
+set_key_type(){
+  local line
+  for line in "key-type = ecdsa" "elliptic-curve = secp384r1"; do
+    grep -qxF "$line" /etc/letsencrypt/cli.ini 2> /dev/null || echo "$line" >> /etc/letsencrypt/cli.ini
+  done
 }
 ##
 #———————————————————————————————————————— set_up_sftp
